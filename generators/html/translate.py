@@ -42,10 +42,17 @@ def clear_translation_caches():
     _shared_cache.clear()
     _catalog_cache.clear()
     
-TRANSLATIONS_SRC_DIR = os.environ.get(
+# The content checkout, found as in version.py: REPO_DIR, or the folder that has
+# this repository as code/ (this file is code/generators/html/translate.py).
+CONTENT_DIR = Path(os.environ.get("REPO_DIR", Path(__file__).absolute().parents[3]))
+# By default a checkout of buildingSMART/IFC-translations (branch translations) in
+# translations/ next to the content checkout, as the workflows lay it out. Resolved,
+# because through a symlink the compiled files would land next to the sources
+# instead of in TRANSLATIONS_BUILD_DIR.
+TRANSLATIONS_SRC_DIR = os.path.realpath(os.environ.get(
     "TRANSLATIONS_SRC_DIR",
-    os.path.join(os.path.dirname(__file__), "..", "..", "translate_repo", "translations")
-)
+    CONTENT_DIR.parent / "translations" / "translations",
+))
 TRANSLATIONS_BUILD_DIR = os.environ.get(
     "TRANSLATIONS_BUILD_DIR",
     os.path.join(os.path.dirname(__file__), "compiled_translations")

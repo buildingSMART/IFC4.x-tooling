@@ -26,7 +26,7 @@
         {% for value in type_values.schema_values %}
         <tr>
             {% if type_values.has_description %}
-            <td data-label="Name"><code>{{ value.name }}</code</td>
+            <td data-label="Name"><code>{{ value.name }}</code></td>
             <td data-label="Description">
                 {% if value.description %}
                 {{ value.description | safe }}

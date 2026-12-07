@@ -11,6 +11,16 @@ import bs4
 def BeautifulSoup(*args):
     return bs4.BeautifulSoup(*args, features='lxml')
 
+READABLE_TITLE = re.compile(r"\A(?:#[^\n]*|[^\n]+\n=+)\n\s*<dfn>\s*(.*?)\s*</dfn>")
+READABLE_ITEM = re.compile(r"^### (\w+)\n\s*<dfn>\s*(.*?)\s*</dfn>", re.MULTILINE)
+
+def readable_title(data):
+    m = READABLE_TITLE.match(data)
+    return m.group(1) if m else None
+
+def readable_item_names(data):
+    return dict(READABLE_ITEM.findall(data))
+
 def remove_readable_names(soup):
     for dfn in soup.find_all("dfn"):
         parent = dfn.parent

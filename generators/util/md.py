@@ -11,6 +11,15 @@ import bs4
 def BeautifulSoup(*args):
     return bs4.BeautifulSoup(*args, features='lxml')
 
+def remove_readable_names(soup):
+    for dfn in soup.find_all("dfn"):
+        parent = dfn.parent
+        if isinstance(dfn.next_sibling, bs4.NavigableString):
+            dfn.next_sibling.replace_with(dfn.next_sibling.lstrip())
+        dfn.decompose()
+        if parent.name == "p" and not parent.get_text(strip=True):
+            parent.decompose()
+
 @dataclass
 class markdown_section:
     level : int
@@ -29,6 +38,7 @@ def parse_document(*, fn=None, data=None, linesep=" ", as_text=True):
         markdown.markdown(data,
         extensions=['tables', 'fenced_code', 'sane_lists'])
     )
+    remove_readable_names(soup)
 
     if not soup.h1:
         # In a recent PR most of the top-level headings were removed

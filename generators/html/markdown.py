@@ -9,6 +9,9 @@ import markdown
 import pydot
 
 import bs4
+
+from ..util.md import remove_readable_names
+
 def BeautifulSoup(*args, as_xml=False):
     return bs4.BeautifulSoup(*args, features='lxml-xml' if as_xml else 'lxml')
 
@@ -185,6 +188,7 @@ class markdown_mixin:
         html = markdown.markdown(self.process_graphviz(resource, mdc), extensions=["tables", "fenced_code"])
 
         soup = BeautifulSoup(html)
+        remove_readable_names(soup)
 
         # First h1 is handled by the template
         try:

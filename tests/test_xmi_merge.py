@@ -269,3 +269,75 @@ def test_validate_defers_when_generator_fails(tmp_path, monkeypatch, capsys):
 
     assert xmi_merge.validate_command(tmp_path) == 1
     assert "generator failed" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("deleted", [False, True])
+@pytest.mark.parametrize("nested,direct_merge", [(False, False), (True, False), (False, True)])
+def test_ignore_directory_conflicts_keeps_head(tmp_path, deleted, nested, direct_merge, monkeypatch):
+    import subprocess
+
+    def git(*args, check=True):
+        return subprocess.run(
+            ["git", *args], cwd=tmp_path, check=check,
+            capture_output=True, text=True,
+        ).stdout.strip()
+
+    git("init")
+    git("config", "user.name", "Test")
+    git("config", "user.email", "test@example.test")
+    for directory in ("code", "code-other"):
+        (tmp_path / directory).mkdir()
+        (tmp_path / directory / "file.txt").write_text("base\n")
+    git("add", ".")
+    git("commit", "-m", "base")
+    git("branch", "topic")
+    if deleted:
+        git("rm", "code/file.txt")
+    else:
+        (tmp_path / "code/file.txt").write_text("ours\n")
+    (tmp_path / "code-other/file.txt").write_text("ours\n")
+    git("commit", "-am", "ours")
+    head = git("rev-parse", "HEAD")
+    git("checkout", "topic")
+    (tmp_path / "code/file.txt").write_text("theirs\n")
+    (tmp_path / "code-other/file.txt").write_text("theirs\n")
+    git("commit", "-am", "theirs")
+    git("checkout", "--detach", head)
+    if not direct_merge:
+        git("merge", "--no-commit", "topic", check=False)
+    if nested:
+        subprocess.run(["git", "init", str(tmp_path / "code")], check=True, capture_output=True)
+        (tmp_path / "code/file.txt").write_text("tooling checkout\n")
+    if direct_merge:
+        # The second ignored prefix makes this an entirely resolved merge.
+        monkeypatch.setattr(xmi_merge, "_repo_root", lambda: tmp_path)
+        validated = []
+        monkeypatch.setattr(xmi_merge, "validate_command", lambda repo: validated.append(repo) or 0)
+        # Ignore the nested checkout when checking the clean starting worktree.
+        (tmp_path / ".git/info/exclude").write_text("code/\n")
+        assert xmi_merge.merge_command("topic", [], ["code", "code-other/"]) == 0
+        assert validated == [tmp_path]
+        assert not git("diff", "--name-only", "--diff-filter=U")
+    else:
+        paths = git("diff", "--name-only", "--diff-filter=U").splitlines()
+        assert xmi_merge.ignore_directory_conflicts(tmp_path, paths, ["code/"]) == [
+            "code-other/file.txt"
+        ]
+    if not direct_merge:
+        assert git("diff", "--name-only", "--diff-filter=U") == "code-other/file.txt"
+    assert not git("diff", "--cached", "--name-only", "--", "code/")
+    path = tmp_path / "code/file.txt"
+    if nested:
+        assert path.read_text() == "tooling checkout\n"
+    elif deleted:
+        assert not path.exists()
+    else:
+        assert path.read_text() == "ours\n"
+
+
+def test_merge_parser_accepts_repeated_ignore_directories():
+    args = xmi_merge.build_parser().parse_args([
+        "merge", "--ignore-conflict-dir", "code/",
+        "--ignore-conflict-dir", "legacy/", "topic",
+    ])
+    assert args.ignore_conflict_dir == ["code/", "legacy/"]

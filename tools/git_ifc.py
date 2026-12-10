@@ -93,6 +93,7 @@ class MergeState:
     include_drafts: bool = False
     remaining_selectors: list[str] | None = None
     labels: list[str] | None = None
+    ignore_conflict_dirs: list[str] | None = None
 
 
 def _run(
@@ -738,6 +739,7 @@ def _finish_merge(
     repo_root: Path,
     state: MergeState,
     *,
+    ignore_conflict_dirs: Sequence[str] = (),
     auto: bool = False,
     stop_on_failure: bool = False,
     summary: list[dict[str, Any]] | None = None,
@@ -755,6 +757,9 @@ def _finish_merge(
             "while the PR merge was active"
         )
     unmerged = _unmerged_paths(repo_root)
+    unmerged = xmi_merge.ignore_directory_conflicts(
+        repo_root, unmerged, ignore_conflict_dirs or state.ignore_conflict_dirs or ()
+    )
     if unmerged:
         if auto:
             ok, reason = _auto_resolve_conflicts(repo_root, unmerged)
@@ -831,6 +836,7 @@ def start_pr_merge(
     labels: Sequence[str] | None = None,
     include_drafts: bool = False,
     remaining_selectors: Sequence[str] = (),
+    ignore_conflict_dirs: Sequence[str] = (),
     auto: bool = False,
     stop_on_failure: bool = False,
     summary: list[dict[str, Any]] | None = None,
@@ -880,6 +886,7 @@ def start_pr_merge(
         include_drafts=include_drafts,
         remaining_selectors=list(remaining_selectors),
         labels=list(labels) if labels else None,
+        ignore_conflict_dirs=list(ignore_conflict_dirs),
     )
     _write_state(repo_root, state)
     process = _merge_replay(repo_root, replay_oid)
@@ -900,11 +907,15 @@ def start_pr_merge(
             _record_summary(summary, pr, "skipped", reason)
             return 0
         raise WorkflowError(f"Git could not start the merge for PR #{pr.number}")
-    if process.returncode or _unmerged_paths(repo_root):
+    remaining = xmi_merge.ignore_directory_conflicts(
+        repo_root, _unmerged_paths(repo_root), ignore_conflict_dirs
+    )
+    if remaining:
         if auto:
             return _finish_merge(
                 repo_root,
                 state,
+                ignore_conflict_dirs=ignore_conflict_dirs,
                 auto=True,
                 stop_on_failure=stop_on_failure,
                 summary=summary,
@@ -916,6 +927,7 @@ def start_pr_merge(
     return _finish_merge(
         repo_root,
         state,
+        ignore_conflict_dirs=ignore_conflict_dirs,
         auto=auto,
         stop_on_failure=stop_on_failure,
         summary=summary,
@@ -930,6 +942,7 @@ def start_pr_merges(
     base: str | None = None,
     labels: Sequence[str] | None = None,
     include_drafts: bool = False,
+    ignore_conflict_dirs: Sequence[str] = (),
     auto: bool = False,
     stop_on_failure: bool = False,
     summary: list[dict[str, Any]] | None = None,
@@ -945,6 +958,7 @@ def start_pr_merges(
             labels=labels,
             include_drafts=include_drafts,
             remaining_selectors=selectors[index + 1 :],
+            ignore_conflict_dirs=ignore_conflict_dirs,
             auto=auto,
             stop_on_failure=stop_on_failure,
             summary=summary,
@@ -957,6 +971,7 @@ def start_pr_merges(
 def continue_pr_merge(
     repo_root: Path,
     *,
+    ignore_conflict_dirs: Sequence[str] = (),
     auto: bool = False,
     stop_on_failure: bool = False,
     summary: list[dict[str, Any]] | None = None,
@@ -969,10 +984,12 @@ def continue_pr_merge(
             f"merge started on branch {state.branch!r}, but current branch is "
             f"{_current_branch(repo_root)!r}"
         )
+    ignore_conflict_dirs = ignore_conflict_dirs or state.ignore_conflict_dirs or ()
     remaining_selectors = list(state.remaining_selectors or [])
     result = _finish_merge(
         repo_root,
         state,
+        ignore_conflict_dirs=ignore_conflict_dirs,
         auto=auto,
         stop_on_failure=stop_on_failure,
         summary=summary,
@@ -986,6 +1003,7 @@ def continue_pr_merge(
         base=state.base,
         labels=state.labels,
         include_drafts=state.include_drafts,
+        ignore_conflict_dirs=ignore_conflict_dirs,
         auto=auto,
         stop_on_failure=stop_on_failure,
         summary=summary,
@@ -1067,6 +1085,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     merge_parser.add_argument("--include-drafts", action="store_true")
     merge_parser.add_argument(
+        "--ignore-conflict-dir", action="append", default=[],
+        help="Keep HEAD for conflicts under this repository-relative directory; repeatable",
+    )
+    merge_parser.add_argument(
         "--auto",
         action="store_true",
         help="Resolve text conflicts by keeping both sides and drop duplicate xmi:id elements",
@@ -1120,6 +1142,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 raise WorkflowError("do not provide selectors or --all-prs with --continue")
             result = continue_pr_merge(
                 repo_root,
+                ignore_conflict_dirs=args.ignore_conflict_dir,
                 auto=args.auto,
                 stop_on_failure=args.stop_on_failure,
                 summary=summary,
@@ -1170,6 +1193,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 base=base,
                 labels=args.label,
                 include_drafts=args.include_drafts,
+                ignore_conflict_dirs=args.ignore_conflict_dir,
                 auto=args.auto,
                 stop_on_failure=args.stop_on_failure,
                 summary=summary,
@@ -1186,6 +1210,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             base=args.base,
             labels=args.label,
             include_drafts=args.include_drafts,
+            ignore_conflict_dirs=args.ignore_conflict_dir,
             auto=args.auto,
             stop_on_failure=args.stop_on_failure,
             summary=summary,

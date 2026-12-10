@@ -944,7 +944,42 @@ def install_driver(repo_root: Path, script_path: Path) -> None:
     print("Installed local Git merge driver 'ifc-xmi'.")
 
 
-def merge_command(target: str, extra_args: Sequence[str]) -> int:
+def ignore_directory_conflicts(
+    repo_root: Path, paths: Sequence[str], directories: Sequence[str]
+) -> list[str]:
+    """Keep HEAD for conflicts below directory prefixes, preserving nested checkouts."""
+    prefixes = [directory.replace("\\", "/").rstrip("/") + "/" for directory in directories]
+    remaining = []
+    for path in paths:
+        if not any(path.startswith(prefix) for prefix in prefixes):
+            remaining.append(path)
+            continue
+        # Restore only the index: code/ may contain the running tooling checkout.
+        if _git_stage_bytes(repo_root, path, 2) is None:
+            command = ["git", "update-index", "--force-remove", "--", path]
+        else:
+            command = ["git", "restore", "--source=HEAD", "--staged", "--", path]
+        subprocess.run(command, cwd=repo_root, check=True)
+        nested_checkout = any(
+            (parent / ".git").exists()
+            for parent in (repo_root / path).parents
+            if parent != repo_root and repo_root in parent.parents
+        )
+        if not nested_checkout:
+            if _git_stage_bytes(repo_root, path, 0) is not None:
+                subprocess.run(
+                    ["git", "checkout-index", "--force", "--", path],
+                    cwd=repo_root, check=True,
+                )
+            else:
+                (repo_root / path).unlink(missing_ok=True)
+        print(f"xmi-merge: ignoring conflict in {path}; keeping HEAD", file=sys.stderr)
+    return remaining
+
+
+def merge_command(
+    target: str, extra_args: Sequence[str], ignore_conflict_dirs: Sequence[str] = ()
+) -> int:
     repo_root = _repo_root()
     script_path = Path(__file__).resolve()
     status = subprocess.run(
@@ -981,7 +1016,9 @@ def merge_command(target: str, extra_args: Sequence[str]) -> int:
         stdout=subprocess.PIPE,
         check=True,
     ).stdout.splitlines()
-    if process.returncode or unmerged:
+    had_conflicts = bool(unmerged)
+    unmerged = ignore_directory_conflicts(repo_root, unmerged, ignore_conflict_dirs)
+    if unmerged or (process.returncode and not had_conflicts):
         print("xmi-merge: merge requires user resolution.", file=sys.stderr)
         for path in unmerged:
             print(f"  unresolved: {path}", file=sys.stderr)
@@ -1037,6 +1074,10 @@ def build_parser() -> argparse.ArgumentParser:
     merge_parser = subparsers.add_parser(
         "merge", help="Merge a ref and validate the uncommitted result"
     )
+    merge_parser.add_argument(
+        "--ignore-conflict-dir", action="append", default=[],
+        help="Keep HEAD for conflicts under this repository-relative directory; repeatable",
+    )
     merge_parser.add_argument("target")
     merge_parser.add_argument(
         "git_args",
@@ -1054,7 +1095,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "driver":
         return driver(args.base, args.current, args.other, args.path)
     if args.command == "merge":
-        return merge_command(args.target, args.git_args)
+        return merge_command(args.target, args.git_args, args.ignore_conflict_dir)
     if args.command == "validate":
         return validate_command()
     if args.command == "install":

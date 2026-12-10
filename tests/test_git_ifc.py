@@ -586,3 +586,25 @@ def test_abort_does_not_touch_unrelated_merge(tmp_path, monkeypatch):
     with pytest.raises(WorkflowError, match="no IFC PR merge"):
         git_ifc.abort_pr_merge(tmp_path)
     assert commands == []
+
+
+def test_parser_accepts_repeated_ignore_conflict_directories():
+    args = git_ifc.build_parser().parse_args([
+        "pr", "merge", "--auto", "--ignore-conflict-dir", "code/",
+        "--ignore-conflict-dir", "legacy/", "12",
+    ])
+    assert args.ignore_conflict_dir == ["code/", "legacy/"]
+
+
+def test_continue_preserves_ignored_directories(tmp_path, monkeypatch):
+    expected = state()
+    expected.ignore_conflict_dirs = ["code/"]
+    monkeypatch.setattr(git_ifc, "_load_state", lambda repo: expected)
+    monkeypatch.setattr(git_ifc, "_current_branch", lambda repo: expected.branch)
+    calls = []
+    monkeypatch.setattr(
+        git_ifc, "_finish_merge",
+        lambda repo, state, **kwargs: calls.append(kwargs) or 0,
+    )
+    assert git_ifc.continue_pr_merge(tmp_path) == 0
+    assert calls[0]["ignore_conflict_dirs"] == ["code/"]

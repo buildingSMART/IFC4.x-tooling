@@ -1,7 +1,7 @@
 {% extends "main.html" %}
 {% block pagecontent %}
 
-<h1>{{ number }} {{ entity}}</h1>
+<h1>{{ number }} {{ entity}}{% if readable_name %} ({{ readable_name }}){% endif %}</h1>
 
 <h2>
     {{ definition_number }} Semantic definition
@@ -26,7 +26,7 @@
         {% for value in type_values.schema_values %}
         <tr>
             {% if type_values.has_description %}
-            <td data-label="Name"><code>{{ value.name }}</code</td>
+            <td data-label="Name"><code>{{ value.name }}</code>{% if value.readable_name %} ({{ value.readable_name }}){% endif %}</td>
             <td data-label="Description">
                 {% if value.description %}
                 {{ value.description | safe }}

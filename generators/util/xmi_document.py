@@ -200,6 +200,7 @@ class xmi_item:
                     if any(h):
                         lines = lines[h.index(True) + 1:]
                         break
+                lines = [ln for ln in lines if not ln.startswith("<dfn>")]
                 empty = [len(ln.strip()) == 0 for ln in lines]
                 if any(empty):
                     lines = lines[empty.index(True) + 1:]

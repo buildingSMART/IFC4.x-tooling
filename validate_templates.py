@@ -62,8 +62,6 @@ def attribute_type(attribute):
 
 
 def validate_text(schema, text, path : Path | str ="<string>"):
-    if isinstance(path, Path) and path.parent.name == "Earthworks Cuttings":
-        breakpoint()
     """Return issues for all concept blocks; template references/constraints are opaque."""
     issues = []
     for block in BLOCK.finditer(text):

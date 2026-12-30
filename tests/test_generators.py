@@ -24,3 +24,16 @@ def test_second_json_run_does_not_duplicate_hierarchy_members(monkeypatch, tmp_p
     hierarchy = json.loads((tmp_path / "structure.json").read_text(encoding="utf-8"))["hierarchy"]
     kernel = dict(dict(hierarchy)["Core data schemas"])["IfcKernel"]
     assert kernel["Property Sets"] == ["Pset_X"]
+
+
+def test_bsdd_version_comes_from_version_json(monkeypatch, tmp_path):
+    import version
+    from generators import bsdd
+
+    monkeypatch.setattr(bsdd, "output_dir", str(tmp_path))
+    for major, minor in ((4, 3), (4, 4)):
+        monkeypatch.setattr(version, "version_tuple", [major, minor, 0, 0])
+        bsdd.generate_bsdd_json([], [])
+        data = json.loads((tmp_path / "IFC.json").read_text(encoding="utf-8"))
+        assert data["DictionaryVersion"] == f"{major}.{minor}"
+        assert data["MoreInfoUrl"].endswith(f"/IFC{major}_{minor}/HTML/")

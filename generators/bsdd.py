@@ -754,19 +754,22 @@ def list_unique_codes(concepts):
 
 def generate_bsdd_json(classes, props):
     """Generate IFC.json file (using bSDD template)"""
+    from version import version_tuple
+
+    major, minor = version_tuple[:2]
     logging.info("Started saving .json file")
     bsdd_data = {
         "ModelVersion": "2.0",
         "OrganizationCode": "buildingsmart",
         "DictionaryCode": "ifc",
         "DictionaryName": "IFC",
-        "DictionaryVersion": "4.3",
+        "DictionaryVersion": f"{major}.{minor}",
         "LanguageIsoCode": "EN",
         "LanguageOnly": False,
         "UseOwnUri": False,
         "License": "CC BY-ND 4.0",
         "LicenseUrl": "https://creativecommons.org/licenses/by-nd/4.0/legalcode",
-        "MoreInfoUrl": "https://ifc43-docs.standards.buildingsmart.org/",
+        "MoreInfoUrl": f"https://standards.buildingsmart.org/IFC/DEV/IFC{major}_{minor}/HTML/",
         "QualityAssuranceProcedure": "IFC is a standardized digital description\
             of built environment created by buildingSMART International and its\
             community members. For more information read ISO 16739 and IFC schema documentation.",

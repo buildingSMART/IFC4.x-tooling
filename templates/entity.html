@@ -1,7 +1,7 @@
 {% extends "main.html" %}
 {% block pagecontent %}
 
-<h1>{{ number }} {{ entity }}</h1>
+<h1>{{ number }} {{ entity }}{% if readable_name %} ({{ readable_name }}){% endif %}</h1>
 {% include "partials/_translations_aside.html" %}
 
 {% if not is_iso %}

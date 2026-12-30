@@ -133,6 +133,13 @@ Do not use this
  2. And always increment the number
 ```
 
+### Readable names
+
+Put one `<dfn>Name</dfn>` line directly under the page title and under each
+`### LITERAL` item of an enumeration. The generators show it after the code,
+as in `IfcWall (Wall)`, and keep it out of definitions. Add the line by hand to
+new pages.
+
 ### Inline references to resources
 
 If you want to reference an IFC entity, attribute, type, property or quantity
